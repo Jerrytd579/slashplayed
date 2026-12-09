@@ -1,5 +1,14 @@
 # Slashplayed
 
+This fork integrates [Slashplayed Enhanced](https://github.com/rollarz/slashplayed-enhanced) touch controls
+into the current Slashplayed client. Build from this fork to use them. Upstream downloads do not include these changes.
+
+On iPad and iPhone, open **Settings → Touch** for finger gestures and scroll down for the joystick,
+right-click button and optional Ctrl, Shift, Alt and Space buttons. Enable controller support in the game
+for movement. Hold **R** while tapping or dragging to right-click. Hold the joystick’s ↔ handle for
+two seconds to reposition it. In Forever, type `/sptouch` outside combat to edit [touch action bars](addon/SPTouchBars/README.md).
+
+
 **World of Warcraft on your iPad, iPhone, and Apple Vision Pro.**
 
 Slashplayed runs Blizzard's official Mac client, unmodified, directly on your device. Its Apple

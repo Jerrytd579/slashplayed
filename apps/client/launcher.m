@@ -794,7 +794,7 @@ int main(int argc, char **argv) {
     NSString *addons = nil;
     sp_addons_place([dir stringByAppendingPathComponent:@"addons"],
                     [NSHomeDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"Documents/_%@_", flavor]],
-                    TARGET_OS_VISION, &addons);
+                    flavor, TARGET_OS_VISION, &addons);
     say(addons);
     launch_arguments(flavor, &argc, &argv);
     // Whether a newer build is out than the client's (sppatch.m), and Update if the person wants it, which puts

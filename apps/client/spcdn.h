@@ -194,6 +194,6 @@ NSString *sp_flavor_info(NSString *product);
 // written when the game's copy is missing or its bytes differ, and left alone otherwise. Each TOC lists every
 // flavor's Interface number, so one copy suits each game. A line for the log; NO when one couldn't be
 // read or written (*line says which).
-BOOL sp_addons_place(NSString *addons, NSString *game, BOOL hover, NSString *_Nullable *_Nonnull line);
+BOOL sp_addons_place(NSString *addons, NSString *game, NSString *flavor, BOOL hover, NSString *_Nullable *_Nonnull line);
 
 NS_ASSUME_NONNULL_END

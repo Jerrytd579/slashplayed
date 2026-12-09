@@ -38,6 +38,26 @@ private func setScale(_ scale: Int) {
 // literal): whether a two- or three-finger press clicks where the rightmost finger is, not the leftmost.
 private let chordRightFingerKey = "sp_chord_right_finger"
 
+// spevent.m's thumb overlay defaults on in this build. Its normalized position is kept on this device.
+private let thumbEnabledKey = "sp_thumb_enabled"
+private let thumbPositionKey = "sp_thumb_position"
+// spthumb.m uses the same point sizes; the slider presents them relative to the larger default.
+private let thumbSizeKey = "sp_thumb_size"
+private let thumbDefaultSize = 76.0
+private let thumbSizeRange = 44.0...152.0
+// spjoystick.m exposes only a virtual controller's left stick, with its own saved geometry.
+private let joystickEnabledKey = "sp_joystick_enabled"
+private let joystickPositionKey = "sp_joystick_position"
+private let joystickSizeKey = "sp_joystick_size"
+private let joystickDefaultSize = 156.0
+private let joystickSizeRange = 100.0...260.0
+// Optional keyboard overlays use the same literals and size limits as spkeys.m.
+private let keyboardButtons = [(name: "ctrl", label: "Ctrl"), (name: "shift", label: "Shift"),
+                               (name: "alt", label: "Alt"), (name: "space", label: "Space")]
+private let keyboardSizeKey = "sp_keyboard_size"
+private let keyboardDefaultSize = 76.0
+private let keyboardSizeRange = 44.0...152.0
+
 private func setChordRightFinger(_ right: Bool) {
     if right { UserDefaults.standard.set(true, forKey: chordRightFingerKey) }
     else { UserDefaults.standard.removeObject(forKey: chordRightFingerKey) }
@@ -97,6 +117,12 @@ struct Snapshot {
     var signedUntil: Date?  // when the app stops opening, unless it's renewed (sp_profile_expiry)
     var scale = 0
     var chordRightFinger = false
+    var thumbEnabled = true
+    var thumbSize = thumbDefaultSize
+    var joystickEnabled = true
+    var joystickSize = joystickDefaultSize
+    var keyboardEnabled: Set<String> = []
+    var keyboardSize = keyboardDefaultSize
     var games: [Game] = []
     var version = "Unknown"
 }
@@ -138,6 +164,15 @@ final class Settings: ObservableObject {
         let scale = UserDefaults.standard.integer(forKey: scaleKey)
         s.scale = scale == 1 || scale == 2 ? scale : 0
         s.chordRightFinger = UserDefaults.standard.bool(forKey: chordRightFingerKey)
+        s.thumbEnabled = UserDefaults.standard.object(forKey: thumbEnabledKey) as? Bool ?? true
+        let thumbSize = (UserDefaults.standard.object(forKey: thumbSizeKey) as? NSNumber)?.doubleValue ?? thumbDefaultSize
+        s.thumbSize = thumbSize.isFinite ? min(thumbSizeRange.upperBound, max(thumbSizeRange.lowerBound, thumbSize)) : thumbDefaultSize
+        s.joystickEnabled = UserDefaults.standard.object(forKey: joystickEnabledKey) as? Bool ?? true
+        let joystickSize = (UserDefaults.standard.object(forKey: joystickSizeKey) as? NSNumber)?.doubleValue ?? joystickDefaultSize
+        s.joystickSize = joystickSize.isFinite ? min(joystickSizeRange.upperBound, max(joystickSizeRange.lowerBound, joystickSize)) : joystickDefaultSize
+        s.keyboardEnabled = Set(keyboardButtons.filter { UserDefaults.standard.bool(forKey: "sp_\($0.name)_enabled") }.map(\.name))
+        let keyboardSize = (UserDefaults.standard.object(forKey: keyboardSizeKey) as? NSNumber)?.doubleValue ?? keyboardDefaultSize
+        s.keyboardSize = keyboardSize.isFinite ? min(keyboardSizeRange.upperBound, max(keyboardSizeRange.lowerBound, keyboardSize)) : keyboardDefaultSize
         s.games = flavors.map { flavor in
             var source: NSString?
             let version = sp_game_build(flavor, &source)?["Version"]
@@ -353,6 +388,9 @@ struct SettingsView: View {
                     display
                     #if !os(visionOS)
                     touch
+                    joystick
+                    rightClick
+                    keyboard
                     #endif
                     ForEach(settings.now.games, id: \.flavor) { game($0) }
                     about
@@ -475,6 +513,91 @@ struct SettingsView: View {
     }
 
     #if !os(visionOS)
+    private var joystick: some View {
+        Section {
+            Toggle("Show Joystick", isOn: Binding(get: { settings.now.joystickEnabled }, set: {
+                UserDefaults.standard.set($0, forKey: joystickEnabledKey)
+                settings.reload()
+            }))
+            VStack(alignment: .leading) {
+                LabeledContent("Size", value: "\(Int((settings.now.joystickSize / joystickDefaultSize * 100).rounded()))%")
+                Slider(value: Binding(get: { settings.now.joystickSize }, set: {
+                    settings.now.joystickSize = $0
+                    UserDefaults.standard.set($0, forKey: joystickSizeKey)
+                }), in: joystickSizeRange, step: 4)
+                .accessibilityLabel("Joystick Size")
+            }
+            .disabled(!settings.now.joystickEnabled)
+            Button("Reset Position") {
+                UserDefaults.standard.removeObject(forKey: joystickPositionKey)
+            }
+            .disabled(!settings.now.joystickEnabled)
+        } footer: {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Drag the stick to move your character. Hold the ↔ handle for two seconds until its border fills, then drag to reposition. Lift to lock it again.")
+                Text("An invisible margin absorbs stray finger touches. The game needs controller support enabled. If the joystick shows !, turn it off and on. Size and position are saved on this device.")
+            }
+        }
+    }
+
+    @ViewBuilder private var keyboard: some View {
+        Section {
+            ForEach(keyboardButtons, id: \.name) { button in
+                Toggle(button.label, isOn: Binding(get: { settings.now.keyboardEnabled.contains(button.name) }, set: {
+                    UserDefaults.standard.set($0, forKey: "sp_\(button.name)_enabled")
+                    settings.reload()
+                }))
+            }
+        } header: {
+            Text("Show Buttons")
+        }
+        Section {
+            VStack(alignment: .leading) {
+                LabeledContent("Button Size", value: "\(Int((settings.now.keyboardSize / keyboardDefaultSize * 100).rounded()))%")
+                Slider(value: Binding(get: { settings.now.keyboardSize }, set: {
+                    settings.now.keyboardSize = $0
+                    UserDefaults.standard.set($0, forKey: keyboardSizeKey)
+                }), in: keyboardSizeRange, step: 4)
+                .accessibilityLabel("Keyboard Button Size")
+            }
+            .disabled(settings.now.keyboardEnabled.isEmpty)
+            Button("Reset Keyboard Button Positions") {
+                for button in keyboardButtons { UserDefaults.standard.removeObject(forKey: "sp_\(button.name)_position") }
+            }
+        } header: {
+            Text("Layout")
+        } footer: {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Hold Ctrl, Shift, or Alt while using a finger, Apple Pencil, R, or another key. Drag a modifier square to move it.")
+                Text("Press anywhere in Space’s circle to jump. Hold still for two seconds while the ring fills; once it turns gold, Space releases and you can drag to reposition. Lift to lock it again. The invisible outer margin absorbs stray touches. Size and positions are saved on this device.")
+            }
+        }
+    }
+
+    private var rightClick: some View {
+        Section {
+            Toggle("Show R Button", isOn: Binding(get: { settings.now.thumbEnabled }, set: {
+                UserDefaults.standard.set($0, forKey: thumbEnabledKey)
+                settings.reload()
+            }))
+            VStack(alignment: .leading) {
+                LabeledContent("Size", value: "\(Int((settings.now.thumbSize / thumbDefaultSize * 100).rounded()))%")
+                Slider(value: Binding(get: { settings.now.thumbSize }, set: {
+                    settings.now.thumbSize = $0
+                    UserDefaults.standard.set($0, forKey: thumbSizeKey)
+                }), in: thumbSizeRange, step: 4)
+                .accessibilityLabel("Thumb Button Size")
+            }
+            .disabled(!settings.now.thumbEnabled)
+            Button("Reset Position") {
+                UserDefaults.standard.removeObject(forKey: thumbPositionKey)
+            }
+            .disabled(!settings.now.thumbEnabled)
+        } footer: {
+            Text("Hold R while tapping or dragging with a finger or Apple Pencil to right-click. The right button stays held until that touch lifts, even if you release R first. Drag R to move it. Size and position are saved on this device.")
+        }
+    }
+
     // Finger chords (spevent.m): two fingers right-click, three middle-click, at one finger's spot; two held
     // still open the edit menu (Copy, Paste, and Keyboard) as they lift.
     private var touch: some View {

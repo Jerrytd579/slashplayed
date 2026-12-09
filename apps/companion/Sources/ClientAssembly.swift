@@ -167,7 +167,8 @@ enum ClientAssembly {
     /// device, SPHover on the headset, SPKeyboard on the iPad and iPhone), as build.sh's app has them. All on
     /// both platforms: the launcher decides. bundle-resources.sh bundles them in Resources/addons/.
     static let addonFiles = ["SPMovie/SPMovie.toc", "SPMovie/SPMovie.lua", "SPHover/SPHover.toc", "SPHover/SPHover.lua",
-                             "SPKeyboard/SPKeyboard.toc", "SPKeyboard/SPKeyboard.lua"]
+                             "SPKeyboard/SPKeyboard.toc", "SPKeyboard/SPKeyboard.lua",
+                             "SPTouchBars/SPTouchBars.toc", "SPTouchBars/SPTouchBars.lua", "SPTouchBars/SPTouchBars.tga"]
 
     /// Assembles an unsigned Slashplayed.app at `app` from the companion's resources: `platformResources`
     /// (<platform>/: the shims, the launcher, the JIT helper's executable, rewrite-map.txt, exports.json,
