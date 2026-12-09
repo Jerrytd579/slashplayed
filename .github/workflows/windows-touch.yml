@@ -1,0 +1,148 @@
+name: Windows Companion with touch controls
+on:
+  push:
+    branches: [build/windows-touch]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  # The xcode-27 image (arm64, GA since 2026-10-15) carries Xcode 27.0, 27.1 (the default) and 27.2.
+  # 27.1 has the visionOS 27 and iOS 27.1 SDKs the shims build against and matches the maintainer's
+  # toolchain; pinned rather than the default so an image update can't change it under a PR.
+  XCODE_APP: /Applications/Xcode_27.1.app
+  # Matches the local toolchain (xcodegen --version). The checksum is the digest GitHub publishes for the
+  # release's xcodegen.zip asset.
+  XCODEGEN_VERSION: 2.46.0
+  XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
+  # rustup-init for scripts/build-idevice.sh (the companion links idevice). The checksum is the one
+  # static.rust-lang.org publishes next to the binary (rustup-init.sha256).
+  RUSTUP_VERSION: 1.29.2
+  RUSTUP_SHA256: f7c7e11eb2e07f006e532a8aaac77b32f4527d305ac386c0c633ca6133d35ca9
+  # What the idevice and spapple caches hold (.github/actions/companion-deps, Restore idevice and Restore
+  # spapple), shared by each one's restore and save in both companion jobs.
+  IDEVICE_CACHE_PATHS: |
+    work/idevice/BUILD.txt
+    work/idevice/include
+    work/idevice/ios
+    work/idevice/xros
+    work/idevice/macos
+  SPAPPLE_CACHE_PATHS: |
+    work/spapple/BUILD.txt
+    work/spapple/ios
+    work/spapple/xros
+
+jobs:
+  kit:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    outputs:
+      sha: ${{ steps.hash.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/companion-deps
+      - run: scripts/fetch-font.sh
+      - name: Compile the device app and assemble the kit
+        run: |
+          apps/companion/bundle-resources.sh --build build/resources
+          scripts/release/device-kit.sh build/resources build/slashplayed-device-kit.zip
+          unzip -tq build/slashplayed-device-kit.zip
+          unzip -p build/slashplayed-device-kit.zip ios/Slashplayed.app/addons/SPTouchBars/SPTouchBars.lua | cmp - addon/SPTouchBars/SPTouchBars.lua
+      - id: hash
+        run: echo "sha=$(shasum -a 256 build/slashplayed-device-kit.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: touch-device-kit
+          path: build/slashplayed-device-kit.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  windows:
+    needs: kit
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rustup_url: x86_64-pc-windows-msvc/rustup-init.exe
+            rustup_sha256: 00f139da614dced87d3c3d4121c43eebdac3c1bf8a5ee86b9d80dfd71c8d70fd
+            # A native Perl for OpenSSL's Configure (the runner's Strawberry Perl), and Windows' Python name.
+            perl: C:\Strawberry\perl\bin\perl.exe
+            python: python
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      OPENSSL_SRC_PERL: ${{ matrix.perl }}
+      PYTHON: ${{ matrix.python }}
+      SP_KIT_SHA256: ${{ needs.kit.outputs.sha }}
+      SP_RELEASE_TAG: touch-local
+    steps:
+      # Line endings as committed (ci.yml says why).
+      - name: Keep line endings
+        run: git config --global core.autocrlf false
+
+      # The calling run's own commit, never an input: a caller can't point this at other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install rustup
+        env:
+          RUSTUP_URL: ${{ matrix.rustup_url }}
+          RUSTUP_SHA: ${{ matrix.rustup_sha256 }}
+        run: |
+          set -euo pipefail
+          # An if, not `[[ … ]] && echo`: under set -e a false test there ends the step.
+          ext=
+          if [[ $RUNNER_OS == Windows ]]; then ext=.exe; fi
+          init="$RUNNER_TEMP/rustup-init$ext"
+          curl -fsSL -o "$init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$RUSTUP_URL"
+          echo "$RUSTUP_SHA  $init" | sha256sum -c -
+          chmod +x "$init"
+          "$init" -y --profile minimal --default-toolchain none --no-modify-path
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch zsign's source
+        run: scripts/build-zsign.sh source
+
+      # The window's title face, which package.sh puts beside it unchanged.
+      - name: Fetch the window's font
+        run: scripts/fetch-font.sh
+
+      - name: Test
+        working-directory: apps/companion-rs
+        run: cargo test --locked
+
+      - name: Build
+        working-directory: apps/companion-rs
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo build --release --locked --target "$TARGET"
+
+      - name: Package
+        env:
+          TARGET: ${{ matrix.target }}
+        run: apps/companion-rs/package.sh "$TARGET" "$RUNNER_TEMP/companion-rs"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: touch-device-kit
+          path: portable
+      - name: Verify the local kit and package the installer
+        run: |
+          cd portable
+          echo "$SP_KIT_SHA256  slashplayed-device-kit.zip" | sha256sum -c -
+          python -m zipfile -e "$RUNNER_TEMP/companion-rs/slashplayed-companion-windows-x86_64.zip" .
+          mv slashplayed-companion-windows-x86_64/* .
+          test -s "Slashplayed Companion.exe"
+          ./slashplayed-cli.exe --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Slashplayed-Touch-Windows-x64
+          path: portable/
+          retention-days: 30
+          if-no-files-found: error

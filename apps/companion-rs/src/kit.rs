@@ -82,6 +82,18 @@ pub async fn fetch(path: Option<&Path>) -> Result<(Vec<u8>, String), Report> {
         bail!("this build has no device kit pinned: run slashplayed-cli with --kit <{ASSET}>");
     };
     let tag = release_tag();
+    // Portable builds carry their pinned kit next to both Windows executables.
+    if tag == "touch-local" {
+        let path = std::env::current_exe()
+            .map_err(|e| report!("couldn't locate the companion: {e}"))?
+            .with_file_name(ASSET);
+        let bytes = std::fs::read(&path)
+            .map_err(|e| report!("extract the complete Windows ZIP including {}: {e}", path.display()))?;
+        if hex::encode(Sha256::digest(&bytes)) != want {
+            bail!("the bundled device kit doesn't match this Companion. Extract both from the same ZIP.");
+        }
+        return Ok((bytes, format!("{} (SHA-256 {want})", path.display())));
+    }
     let url = format!("https://github.com/{REPO}/releases/download/{tag}/{ASSET}");
     let bytes = http_client()?
         .get(&url)
