@@ -1,17 +1,17 @@
-name: Windows Companion with touch controls
+name: iPhone touch kit on Intel Mac
 on:
   push:
-    branches: [build/windows-touch]
+    branches: [build/ios-intel]
   workflow_dispatch:
 permissions:
   contents: read
 env:
-  XCODE_APP: /Applications/Xcode_26.3.app
+  XCODE_APP: /Applications/Xcode_26.6.app
   RUSTUP_VERSION: 1.29.2
-  RUSTUP_SHA256: f7c7e11eb2e07f006e532a8aaac77b32f4527d305ac386c0c633ca6133d35ca9
+  RUSTUP_SHA256: b9610730ddeef52765723847866fd1e3540b2bf7d5ab0c324aa143a5edf25ba0
 jobs:
   kit:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     env:
       SP_IOS_ONLY: "1"
     timeout-minutes: 60
@@ -25,7 +25,7 @@ jobs:
         run: |
           sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
-          curl -fsSL -o "$RUNNER_TEMP/rustup-init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/aarch64-apple-darwin/rustup-init"
+          curl -fsSL -o "$RUNNER_TEMP/rustup-init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/x86_64-apple-darwin/rustup-init"
           echo "$RUSTUP_SHA256  $RUNNER_TEMP/rustup-init" | shasum -a 256 -c -
           chmod +x "$RUNNER_TEMP/rustup-init"
           "$RUNNER_TEMP/rustup-init" -y --profile minimal --default-toolchain none --no-modify-path
@@ -46,118 +46,4 @@ jobs:
           name: touch-device-kit
           path: build/slashplayed-device-kit.zip
           retention-days: 7
-          if-no-files-found: error
-
-  windows:
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            rustup_url: x86_64-pc-windows-msvc/rustup-init.exe
-            rustup_sha256: 00f139da614dced87d3c3d4121c43eebdac3c1bf8a5ee86b9d80dfd71c8d70fd
-            # A native Perl for OpenSSL's Configure (the runner's Strawberry Perl), and Windows' Python name.
-            perl: C:\Strawberry\perl\bin\perl.exe
-            python: python
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
-    defaults:
-      run:
-        shell: bash
-    env:
-      OPENSSL_SRC_PERL: ${{ matrix.perl }}
-      PYTHON: ${{ matrix.python }}
-    steps:
-      # Line endings as committed (ci.yml says why).
-      - name: Keep line endings
-        run: git config --global core.autocrlf false
-
-      # The calling run's own commit, never an input: a caller can't point this at other code.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install rustup
-        env:
-          RUSTUP_URL: ${{ matrix.rustup_url }}
-          RUSTUP_SHA: ${{ matrix.rustup_sha256 }}
-        run: |
-          set -euo pipefail
-          # An if, not `[[ … ]] && echo`: under set -e a false test there ends the step.
-          ext=
-          if [[ $RUNNER_OS == Windows ]]; then ext=.exe; fi
-          init="$RUNNER_TEMP/rustup-init$ext"
-          curl -fsSL -o "$init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$RUSTUP_URL"
-          echo "$RUSTUP_SHA  $init" | sha256sum -c -
-          chmod +x "$init"
-          "$init" -y --profile minimal --default-toolchain none --no-modify-path
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      - name: Fetch zsign's source
-        run: scripts/build-zsign.sh source
-
-      # The window's title face, which package.sh puts beside it unchanged.
-      - name: Fetch the window's font
-        run: scripts/fetch-font.sh
-
-      - name: Test
-        working-directory: apps/companion-rs
-        run: cargo test --locked
-
-      - name: Build
-        working-directory: apps/companion-rs
-        env:
-          TARGET: ${{ matrix.target }}
-        run: cargo build --release --locked --target "$TARGET"
-
-      - name: Package
-        env:
-          TARGET: ${{ matrix.target }}
-        run: apps/companion-rs/package.sh "$TARGET" "$RUNNER_TEMP/companion-rs"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: Windows-host
-          path: ${{ runner.temp }}/companion-rs/*.zip
-          if-no-files-found: error
-          retention-days: 7
-
-  portable:
-    needs: [kit, windows]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: Windows-host
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: touch-device-kit
-      - name: Assemble and verify the portable installer
-        env:
-          KIT_SHA: ${{ needs.kit.outputs.sha }}
-        run: |
-          echo "$KIT_SHA  slashplayed-device-kit.zip" | sha256sum -c -
-          unzip -q slashplayed-companion-windows-x86_64.zip
-          mv slashplayed-companion-windows-x86_64 portable
-          mv slashplayed-device-kit.zip portable/
-          test -s "portable/Slashplayed Companion.exe"
-          cat > portable/Install-Touch.cmd <<'CMD'
-          @echo off
-          setlocal
-          cd /d "%~dp0"
-          set "SP_GUI_KIT=%~dp0slashplayed-device-kit.zip"
-          powershell.exe -NoProfile -Command "if ((Get-FileHash -LiteralPath $env:SP_GUI_KIT -ErrorAction Stop).Hash -ne 'KIT_DIGEST') { exit 1 }"
-          if errorlevel 1 (
-            echo Device kit verification failed. Extract the entire ZIP again.
-            pause
-            exit /b 1
-          )
-          start "" "%~dp0Slashplayed Companion.exe"
-          CMD
-          sed -i "s/KIT_DIGEST/$KIT_SHA/;s/$/\r/" portable/Install-Touch.cmd
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: Slashplayed-Touch-Windows-x64
-          path: portable/
-          retention-days: 30
           if-no-files-found: error
