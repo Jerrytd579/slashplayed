@@ -28,6 +28,8 @@ usage() {
   echo "       $0 --install <staging dir> <path to Slashplayed Companion.app>" >&2
   exit 1
 }
+PLATFORMS="xros ios"
+if [ "${SP_IOS_ONLY:-0}" = 1 ]; then PLATFORMS=ios; fi
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 # Scratch removed on exit: the one-shot's staging dir and the build jobs' logs.
 SCRATCH=
@@ -48,7 +50,7 @@ if [ "$MODE" != install ]; then
 # A re-run starts each platform's folder over, and the marker goes until the builds all succeed, so the
 # install phase never takes a failed or half-done build phase's output.
 rm -f "$STAGE/.built"
-for p in xros ios; do
+for p in $PLATFORMS; do
   rm -rf "${STAGE:?}/$p" && mkdir -p "$STAGE/$p/licenses"
   cp "$ROOT/work/idevice/$p/licenses/idevice.txt" "$ROOT/work/idevice/$p/licenses/rust-std.html" "$STAGE/$p/licenses/"
   cp "$ROOT/work/spapple/$p/licenses/spapple.txt" "$STAGE/$p/licenses/"
@@ -76,7 +78,7 @@ shims() {
   cp "$ROOT/build/$1"/*.dylib "$ROOT/build/$1/exports.json" "$ROOT/shims/generated/rewrite-map.txt" "$STAGE/$1/"
   [ "$(ls "$STAGE/$1"/*.dylib | wc -l)" -gt 0 ] || { echo "no shim dylibs for $1 in build/$1" >&2; exit 1; }
 }
-for p in xros ios; do
+for p in $PLATFORMS; do
   job "shims-$p" shims $p
   job "launcher-$p" env SP_PLATFORM=$p sh "$ROOT/apps/client/build-launcher.sh" "$STAGE/$p/slashplayed"
   job "helper-$p" env SP_PLATFORM=$p sh "$ROOT/apps/client/build-helper.sh" "$STAGE/$p/SPJitHelper"
@@ -96,7 +98,7 @@ fi
 [ -f "$STAGE/.built" ] || { echo "no finished build phase in $STAGE (run $0 --build $STAGE first)" >&2; exit 1; }
 RES=$APP/Contents/Resources
 mkdir -p "$RES"
-for p in xros ios; do
+for p in $PLATFORMS; do
   rm -rf "${RES:?}/$p" && cp -R "$STAGE/$p" "$RES/$p"
 done
 
@@ -189,13 +191,13 @@ while read -r kind name src; do
     license|font)
       [ "$kind" = license ] && LICENSES="$LICENSES$NL$name" || FONTS="$FONTS$NL$name"
       [ "$kind" = license ] && dir=licenses/ || dir=
-      for p in xros ios; do same "$RES/$p/$dir$name" "$ROOT/$(printf %s "$src" | sed "s/{platform}/$p/g")"; done ;;
+      for p in $PLATFORMS; do same "$RES/$p/$dir$name" "$ROOT/$(printf %s "$src" | sed "s/{platform}/$p/g")"; done ;;
     acknowledgement) ACKS="$ACKS$NL$name"; same "$ACK/$name" "$ROOT/$src" ;;
     *) problem "bundled-notices.txt: unknown kind \"$kind\" (license, font, or acknowledgement)" ;;
   esac
 done < "$ROOT/apps/companion/bundled-notices.txt"
 [ -n "$LICENSES" ] && [ -n "$FONTS" ] || problem "bundled-notices.txt lists no license or no font"
-for p in xros ios; do
+for p in $PLATFORMS; do
   names "$RES/$p/licenses" "$LICENSES"
   for f in $FONTS; do [ -f "$RES/$p/$f" ] || problem "no $p/$f"; done
 done

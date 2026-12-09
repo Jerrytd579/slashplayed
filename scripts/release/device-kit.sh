@@ -17,6 +17,8 @@
 # Nothing in it is Blizzard's: no client is read (release.sh's no-Blizzard-bytes check runs over it too).
 # Needs macOS: the root CAs (sproots.plist) come from its system roots keychain, as build.sh's do.
 set -euo pipefail
+PLATFORMS="xros ios"
+if [ "${SP_IOS_ONLY:-0}" = 1 ]; then PLATFORMS=ios; fi
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 die() { echo "device-kit: $*" >&2; exit 1; }
 [ $# -eq 2 ] || die "usage: $0 <resources dir> <out.zip>"
@@ -37,7 +39,7 @@ assert ders, "no root certificates"
 plistlib.dump(ders, open(sys.argv[1], "wb"), fmt=plistlib.FMT_BINARY)' "$WORK/sproots.plist" || die "couldn't export the root CAs"
 
 VERSION=
-for p in xros ios; do
+for p in $PLATFORMS; do
   SRC=$RES/$p
   [ -d "$SRC" ] || die "no $p/ in $RES (run apps/companion/bundle-resources.sh --build <dir> first)"
   # Each platform's settings from scripts/platform.sh, in a subshell so the two don't mix. sp_plist fills
@@ -95,5 +97,5 @@ rm -f "$OUT"
 mkdir -p "$(dirname "$OUT")"
 OUT=$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")
 # -X: no extra file attributes, so the zip is the same from any Mac.
-(cd "$KIT" && zip -X -r -q "$OUT" kit.json ios xros) || die "zip failed"
+(cd "$KIT" && zip -X -r -q "$OUT" kit.json $PLATFORMS) || die "zip failed"
 echo "device kit $VERSION: $OUT ($(stat -f %z "$OUT") bytes, SHA-256 $(shasum -a 256 "$OUT" | cut -d' ' -f1))" >&2
