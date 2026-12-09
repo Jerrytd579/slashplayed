@@ -6,12 +6,12 @@ on:
 permissions:
   contents: read
 env:
-  XCODE_APP: /Applications/Xcode_26.6.app
+  XCODE_APP: /Applications/Xcode_26.3.app
   RUSTUP_VERSION: 1.29.2
   RUSTUP_SHA256: f7c7e11eb2e07f006e532a8aaac77b32f4527d305ac386c0c633ca6133d35ca9
 jobs:
   kit:
-    runs-on: macos-26
+    runs-on: macos-15
     env:
       SP_IOS_ONLY: "1"
     timeout-minutes: 60
@@ -49,7 +49,6 @@ jobs:
           if-no-files-found: error
 
   windows:
-    needs: kit
     strategy:
       matrix:
         include:
@@ -68,8 +67,6 @@ jobs:
     env:
       OPENSSL_SRC_PERL: ${{ matrix.perl }}
       PYTHON: ${{ matrix.python }}
-      SP_KIT_SHA256: ${{ needs.kit.outputs.sha }}
-      SP_RELEASE_TAG: touch-local
     steps:
       # Line endings as committed (ci.yml says why).
       - name: Keep line endings
@@ -118,18 +115,46 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: apps/companion-rs/package.sh "$TARGET" "$RUNNER_TEMP/companion-rs"
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Windows-host
+          path: ${{ runner.temp }}/companion-rs/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  portable:
+    needs: [kit, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Windows-host
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: touch-device-kit
-          path: portable
-      - name: Verify the local kit and package the installer
+      - name: Assemble and verify the portable installer
+        env:
+          KIT_SHA: ${{ needs.kit.outputs.sha }}
         run: |
-          cd portable
-          echo "$SP_KIT_SHA256  slashplayed-device-kit.zip" | sha256sum -c -
-          python -m zipfile -e "$RUNNER_TEMP/companion-rs/slashplayed-companion-windows-x86_64.zip" .
-          mv slashplayed-companion-windows-x86_64/* .
-          test -s "Slashplayed Companion.exe"
-          ./slashplayed-cli.exe --version
+          echo "$KIT_SHA  slashplayed-device-kit.zip" | sha256sum -c -
+          unzip -q slashplayed-companion-windows-x86_64.zip
+          mv slashplayed-companion-windows-x86_64 portable
+          mv slashplayed-device-kit.zip portable/
+          test -s "portable/Slashplayed Companion.exe"
+          cat > portable/Install-Touch.cmd <<'CMD'
+          @echo off
+          setlocal
+          cd /d "%~dp0"
+          set "SP_GUI_KIT=%~dp0slashplayed-device-kit.zip"
+          powershell.exe -NoProfile -Command "if ((Get-FileHash -LiteralPath $env:SP_GUI_KIT -ErrorAction Stop).Hash -ne 'KIT_DIGEST') { exit 1 }"
+          if errorlevel 1 (
+            echo Device kit verification failed. Extract the entire ZIP again.
+            pause
+            exit /b 1
+          )
+          start "" "%~dp0Slashplayed Companion.exe"
+          CMD
+          sed -i "s/KIT_DIGEST/$KIT_SHA/;s/$/\r/" portable/Install-Touch.cmd
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Slashplayed-Touch-Windows-x64
