@@ -197,6 +197,37 @@ final class OnboardingTests: XCTestCase {
                        .problem("Slashplayed on Vision Pro and iPhone needs an update", "Press Update for the device you'll play on."))
     }
 
+    /// The VPN step passes without LocalDevVPN (issue #171: Apple pulled it, and requiring it stopped new users
+    /// at this step), and tells those devices what else works.
+    func testVPNStepPassesWithoutLocalDevVPN() {
+        let without = SetupStatus.vpn(found: [], without: ["iPhone"])
+        XCTAssertTrue(without.isOK)
+        guard case .ok(let text) = without else { return XCTFail("\(without)") }
+        XCTAssertTrue(text.hasPrefix("iPhone needs a loopback VPN"), text)
+        XCTAssertTrue(text.contains("App Store purchases"), text)
+        let mixed = SetupStatus.vpn(found: ["iPad"], without: ["iPhone", "Vision Pro"])
+        guard case .ok(let both) = mixed else { return XCTFail("\(mixed)") }
+        XCTAssertTrue(both.hasPrefix("LocalDevVPN is installed on iPad,"), both)
+        XCTAssertTrue(both.contains("iPhone and Vision Pro need a loopback VPN"), both)
+        XCTAssertEqual(SetupStatus.vpn(found: ["iPad"], without: []),
+                       .ok("LocalDevVPN is installed on iPad, and Slashplayed turns it on when a game starts."))
+    }
+
+    /// A device with WireGuard is told it turns it on itself (WireGuard has no URL Slashplayed could open), and
+    /// one with no loopback VPN is pointed at WireGuard; each device is in one sentence only.
+    func testVPNStepNamesWireGuard() {
+        guard case .ok(let text) = SetupStatus.vpn(found: ["iPad"], wireGuard: ["iPhone"], without: ["Vision Pro"]) else {
+            return XCTFail("not ok")
+        }
+        let sentences = text.components(separatedBy: ". ")
+        XCTAssertTrue(text.hasPrefix("LocalDevVPN is installed on iPad,"), text)
+        XCTAssertTrue(text.contains("WireGuard is installed on iPhone."), text)
+        XCTAssertTrue(text.contains("can't turn WireGuard on itself"), text)
+        XCTAssertTrue(text.contains("Vision Pro needs a loopback VPN"), text)
+        XCTAssertFalse(sentences.contains { $0.contains("iPhone") && $0.contains("needs") }, text)
+        XCTAssertFalse(text.contains("iPad and"), text)
+    }
+
     /// "Not installed" only for a device without the app: rc7's iPad had an older build of the shared one
     /// and read "Not installed". One this Mac didn't install may be another Mac's or not there, so it's
     /// worded to be true either way.
