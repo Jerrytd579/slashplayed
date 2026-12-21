@@ -101,27 +101,6 @@ In-game voice chat isn't supported on the device yet
 
 For screenshots, start at [Your device](docs/setup-without-a-mac.md#your-device) after opening Companion.
 
-### On a Mac
-
-The Mac and Linux downloads below install upstream Slashplayed without this fork's touch controls.
-
-1. Download **Slashplayed Companion** from the
-   [latest release](https://github.com/paulstraw/slashplayed/releases/latest) and drag it to
-   Applications.
-2. Open it. Its setup assistant walks you through Xcode, your Apple ID, your device, the loopback VPN,
-   and your games, then installs Slashplayed on the device.
-3. Open Slashplayed on the device and tap a game. The first start takes a few minutes while the game
-   downloads its data from Blizzard; after that, it fetches each zone as you reach it.
-4. Sign in with your Battle.net email and password. Slashplayed keeps them in the device's keychain,
-   so you sign in once. Type an authenticator code on a hardware keyboard, or on an iPad or iPhone, the
-   on-screen keyboard (tap the code's box, then the keyboard button in the top right corner).
-5. From then on, play from the device alone. When Blizzard patches a game, the device updates it
-   itself, or the companion's next Play copies the new version over.
-
-### On Linux
-
-For upstream Slashplayed, follow [Setting up without a Mac](docs/setup-without-a-mac.md).
-The experimental Linux Companion requires `usbmuxd` and supports iPhone and iPad.
 
 ### Playing
 
