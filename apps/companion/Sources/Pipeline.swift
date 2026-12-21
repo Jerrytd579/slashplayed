@@ -184,9 +184,14 @@ final class Pipeline {
                          detail: "Slashplayed pairs with the headset once. On the headset, open Settings > General > "
                              + "Remote Devices and type the code it shows into Slashplayed.")
             case .waitingForVPN:
-                self.set(.start, .active, title: "Turn on LocalDevVPN on the \(self.device.noun)",
-                         detail: "It's off, and Slashplayed reaches the \(self.device.noun)'s developer services through it. "
-                             + "Slashplayed opens it to turn it on; the game starts once it's on.")
+                // A paid team's app turns on its own VPN, and shows its screen only when the device asks to allow it.
+                let own = Signing.hasTunnel(dropped: Signing.droppedEntitlements)
+                self.set(.start, .active, title: own ? "Allow Slashplayed's VPN on the \(self.device.noun)"
+                             : "Turn on the loopback VPN on the \(self.device.noun)",
+                         detail: own ? "Slashplayed reaches the \(self.device.noun)'s developer services through a VPN of its own. "
+                             + "If the \(self.device.noun) asks to add its VPN configuration, tap Allow. The game starts once it's on."
+                             : "It's off, and Slashplayed reaches the \(self.device.noun)'s developer services through it. "
+                             + "Slashplayed opens LocalDevVPN to turn it on; turn on any other VPN in its app. The game starts once it's on.")
             case .newerBuild(let flavor):
                 self.set(.start, .waitingOnUser, title: "A newer \(flavor.name) is out",
                          detail: "Blizzard put out a newer build than the \(self.device.noun)'s. Press Update on the \(self.device.noun) "

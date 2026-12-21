@@ -43,8 +43,20 @@ In-game voice chat isn't supported on the device yet
 - On a Vision Pro, a **hardware keyboard** for typing in the game, which has no on-screen keyboard
   there (an iPad or iPhone has one). On an iPhone, a mouse needs AssistiveTouch on, with its Perform Touch
   Gestures off.
-- **[LocalDevVPN](https://apps.apple.com/app/id6755608044)**, free on the App Store, turned on when
-  the game starts.
+- A **loopback VPN on the device**, turned on when the game starts: a VPN that sends 10.7.0.1 back to
+  the device itself, so Slashplayed's helper reaches the device's own developer services through it.
+  Only the iPad, iPhone, or Vision Pro needs it; the Mac, PC, or Linux computer doesn't. **With a paid
+  Apple Developer Program team, Slashplayed has its own** and turns it on itself: the first time, tap
+  **Allow** when the device asks to add Slashplayed's VPN configuration, and there's nothing else to
+  install. A free Apple Account can't have it (Apple refuses Personal Teams the Network Extensions
+  capability), so it needs a VPN app. Slashplayed turns on [LocalDevVPN](https://apps.apple.com/app/id6755608044) itself when it's installed, but Apple
+  took LocalDevVPN off the App Store in December 2026
+  ([#171](https://github.com/paulstraw/slashplayed/issues/171)): if you had it before, redownload it
+  from your App Store purchases (App Store > your account > Purchased). Without it, use
+  [WireGuard](https://apps.apple.com/app/wireguard/id1441195209), free on the App Store: Slashplayed makes
+  its tunnel on the device and hands it over, though it can't turn WireGuard on for you
+  ([Using WireGuard](docs/guide.md#using-wireguard)). Any other loopback VPN works too: turn it on in its
+  own app when Slashplayed asks. It works only on Wi-Fi, not over cellular data.
 - **Free space** on the device:
 
   | Game | Space |
@@ -64,8 +76,8 @@ In-game voice chat isn't supported on the device yet
 1. Download **Slashplayed Companion** from the
    [latest release](https://github.com/paulstraw/slashplayed/releases/latest) and drag it to
    Applications.
-2. Open it. Its setup assistant walks you through Xcode, your Apple ID, your device, LocalDevVPN, and
-   your games, then installs Slashplayed on the device.
+2. Open it. Its setup assistant walks you through Xcode, your Apple ID, your device, the loopback VPN,
+   and your games, then installs Slashplayed on the device.
 3. Open Slashplayed on the device and tap a game. The first start takes a few minutes while the game
    downloads its data from Blizzard; after that, it fetches each zone as you reach it.
 4. Sign in with your Battle.net email and password. Slashplayed keeps them in the device's keychain,
@@ -107,7 +119,7 @@ The companion builds Slashplayed, signs it with your Apple ID, and installs it. 
 changed or signed: the companion downloads the Mac client from Blizzard and copies it to the device as it
 is, or the device downloads it itself, and Slashplayed loads it with a loader of its own. On the device,
 the shims stand in for AppKit, CoreAudio, and the other macOS frameworks, and a small helper prepares the
-client's executable memory under TXM at each launch (that's what LocalDevVPN is for).
+client's executable memory under TXM at each launch (that's what the loopback VPN is for).
 [How Slashplayed works](docs/architecture.md) is the overview, [the internals](docs/internals/README.md)
 have each part in detail, and [research.md](docs/research.md) the experiments behind it.
 
