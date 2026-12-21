@@ -1,14 +1,14 @@
-# Slashplayed
+# Slashplayed Touch
 
 This fork integrates [Slashplayed Enhanced](https://github.com/rollarz/slashplayed-enhanced) touch controls
-into the current Slashplayed client. Build from this fork to use them. Upstream downloads do not include these changes.
-
+into [Slashplayed](https://github.com/paulstraw/slashplayed). **[Download the Windows build](https://github.com/Jerrytd579/slashplayed/releases/latest)**
+and follow the [Windows installation steps](#install-from-windows) to get touch controls on your iPhone or iPad.
 
 **World of Warcraft on your iPad, iPhone, and Apple Vision Pro.**
 
 Slashplayed runs Blizzard's official Mac client, unmodified, directly on your device. Its Apple
 Silicon code runs natively, and missing macOS frameworks are translated to their mobile OS
-equivalents. Set up once using your Mac, then play untethered.
+equivalents. Set up over USB, then play untethered.
 
 <p align="center">
   <img src="site/start-screen.png" width="720" alt="The Slashplayed start screen on an iPhone: the S medallion over the word Slashplayed, and buttons for Classic Era, TBC Anniversary, MoP Classic, and Retail">
@@ -32,14 +32,15 @@ In-game voice chat isn't supported on the device yet
 
 ## Requirements
 
-- An **Apple Silicon Mac** with macOS 15 or later and Xcode, or, for an iPad or iPhone, a **Windows or
-  Linux** computer (see [On Windows or Linux](#on-windows-or-linux)). Vision Pro needs a Mac.
-- An **Apple ID**, signed in to Xcode on a Mac. A free one works, and the app is signed again every 7
-  days; a paid Apple Developer Program membership signs it for a year.
+- For the Touch download, a **Windows x64 PC**, **Apple Devices** from the Microsoft Store, and a
+  USB data cable. No Mac or Xcode is needed. Vision Pro requires an Apple Silicon Mac with macOS 15
+  or later and Xcode.
+- An **Apple ID**. Free accounts sign the app for 7 days. A paid Apple Developer Program membership
+  signs it for a year.
 - Your device on **iPadOS 26, iOS 26, or visionOS 27**. Setup walks you through pairing it with the
   computer and turning on Developer Mode.
 - A **Battle.net account** with an active World of Warcraft subscription. The game doesn't need to be
-  installed on the Mac.
+  installed on your computer.
 - On a Vision Pro, a **hardware keyboard** for typing in the game, which has no on-screen keyboard
   there (an iPad or iPhone has one). On an iPhone, a mouse needs AssistiveTouch on, with its Perform Touch
   Gestures off.
@@ -71,7 +72,38 @@ In-game voice chat isn't supported on the device yet
 
 ## Get started
 
+### Install from Windows
+
+1. Install **Apple Devices** from the Microsoft Store. Connect your iPhone or iPad over USB,
+   unlock it, and tap **Trust** if prompted. Check that it appears in Apple Devices.
+2. Open [this fork's latest release](https://github.com/Jerrytd579/slashplayed/releases/latest).
+   Under **Assets**, download the ZIP named `Slashplayed-Touch-…-Windows-x64.zip`.
+   The **Source code** archives don't contain the installer.
+3. Right-click the downloaded ZIP and choose **Extract All…**. Keep the extracted files together.
+   Leave `slashplayed-device-kit.zip` zipped inside that folder.
+4. Double-click **`Install-Touch.cmd`** in the extracted folder. It verifies the bundled Touch
+   device kit and opens Slashplayed Companion with that kit selected. Opening
+   `Slashplayed Companion.exe` directly skips this step.
+5. In Companion, select your device, sign in with your Apple ID, and choose **Install**.
+   Follow the prompts until setup finishes. If prompted, enable **Settings → Privacy & Security →
+   Developer Mode** on the device, restart it, and confirm.
+6. On Wi-Fi, open **Slashplayed** on the device and follow the loopback VPN prompts.
+   With a free Apple ID, see [Using WireGuard](docs/guide.md#using-wireguard). Tap a game to
+   download it from Blizzard, then sign in with your Battle.net account.
+
+**Troubleshooting**
+
+- **“This build has no device kit pinned”** — Close Companion and run `Install-Touch.cmd` from
+  the extracted folder. If verification fails, extract the entire release ZIP again.
+- **“Couldn't reach usbmuxd”** — Check that Apple Devices can see the unlocked device, even if
+  it already appears in File Explorer. Reconnect the USB cable, accept any trust prompt, and retry.
+- **Signing expired** — Reconnect the device and run `Install-Touch.cmd` again to re-sign it.
+
+For screenshots, start at [Your device](docs/setup-without-a-mac.md#your-device) after opening Companion.
+
 ### On a Mac
+
+The Mac and Linux downloads below install upstream Slashplayed without this fork's touch controls.
 
 1. Download **Slashplayed Companion** from the
    [latest release](https://github.com/paulstraw/slashplayed/releases/latest) and drag it to
@@ -86,21 +118,10 @@ In-game voice chat isn't supported on the device yet
 5. From then on, play from the device alone. When Blizzard patches a game, the device updates it
    itself, or the companion's next Play copies the new version over.
 
-### On Windows or Linux
+### On Linux
 
-For an iPad or iPhone, the Slashplayed Companion for Windows and Linux does the Mac's setup with no Mac
-or Xcode. It's **experimental**: newer than the Mac companion, and less tested on real devices.
-
-1. Download it from the [latest release](https://github.com/paulstraw/slashplayed/releases/latest):
-   `slashplayed-companion-windows-x86_64.zip`, `slashplayed-companion-linux-x86_64.tar.gz`, or
-   `slashplayed-companion-linux-aarch64.tar.gz`. Windows needs Apple Devices (or iTunes) installed, and
-   Linux needs usbmuxd.
-2. Extract it, and open **Slashplayed Companion.exe** (Windows) or `slashplayed-companion` (Linux). Plug in
-   the device, sign in with your Apple ID, and it installs Slashplayed.
-3. Then play as from step 3 of [On a Mac](#on-a-mac): open Slashplayed on the device and tap a game.
-
-[Setting up without a Mac](docs/setup-without-a-mac.md) walks through each screen, and covers
-`slashplayed-cli`, the same steps from a terminal.
+For upstream Slashplayed, follow [Setting up without a Mac](docs/setup-without-a-mac.md).
+The experimental Linux Companion requires `usbmuxd` and supports iPhone and iPad.
 
 ### Playing
 
