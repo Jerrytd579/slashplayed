@@ -384,6 +384,9 @@ static CGPoint sp_last_click_at;
 // finger-type touch, isn't a finger: sp_raw:).
 
 static BOOL sp_mouse_frozen;
+#if !TARGET_OS_VISION
+static BOOL sp_first_finger_turn;
+#endif
 static BOOL sp_raw_moves;           // GCMouse has reported movement
 static CGPoint sp_pointer;          // where UIKit last put the pointer; sp_mouse stays put while frozen
 static void sp_cursor_update(void);
@@ -497,6 +500,9 @@ static void sp_set_mouse_frozen(BOOL frozen) {
         sp_stub_log([NSString stringWithFormat:@"input: cursor %s at %.0f,%.0f (raw moves %s)", frozen ? "frozen" : "freed",
                      sp_mouse.x, sp_mouse.y, sp_raw_moves ? "seen" : "not seen"].UTF8String);
     sp_mouse_frozen = frozen;
+#if !TARGET_OS_VISION
+    if (frozen) sp_first_finger_turn = YES;
+#endif
     sp_pointer_lock_update();
     if (frozen || !sp_assistive_mouse() || !sp_pointer_by_mouse) return;
     sp_set_apart(sp_mouse);
@@ -817,6 +823,45 @@ static BOOL sp_finger(UITouch *t) {
     return t.type == UITouchTypeDirect && !(sp_assistive_mouse() && t.majorRadiusTolerance == 0);
 }
 
+// Gamepad mode can recenter the cursor between touches. Place it under the
+// finger before the press without turning the distance from the old cursor.
+static void sp_finger_press_at(CGPoint p) {
+    sp_pointer = p;
+    sp_pointer_by_mouse = NO;
+    sp_pointer_offset = CGPointZero;
+    if (sp_mouse_frozen) return;
+    BOOL moved = fabs(sp_mouse.x - p.x) >= 0.5 || fabs(sp_mouse.y - p.y) >= 0.5;
+    sp_mouse = p;
+    if (moved) {
+        sp_post_motion(SPMouseMoved, 0, 0);
+        sp_cursor_from_rects();
+        sp_cursor_update();
+    }
+}
+
+// Adapted from paulstraw/slashplayed#183. Only filter finger mouselook.
+// Always advance the baseline, even when dropping a handoff or a stalled sample.
+static void sp_finger_moved_to(CGPoint p, NSTimeInterval elapsed) {
+    if (!sp_mouse_frozen) {
+        sp_mouse_moved_to(p, sp_motion_type(), NO);
+        return;
+    }
+    CGFloat dx = p.x - sp_pointer.x, dy = sp_pointer.y - p.y;
+    sp_pointer = p;
+    sp_pointer_by_mouse = NO;
+    CGFloat height = sp_game_rect().size.height;
+    CGFloat distance = hypot(dx, dy);
+    if (elapsed > 0.070 || (height > 0 && distance > height * 0.25)) return;
+    // The first event can include motion accumulated before the cursor froze.
+    CGFloat cap = height * (sp_first_finger_turn ? 0.02 : 0.05);
+    sp_first_finger_turn = NO;
+    if (cap > 0 && distance > cap) {
+        dx *= cap / distance;
+        dy *= cap / distance;
+    }
+    sp_post_motion(sp_motion_type(), dx, dy);
+}
+
 static double sp_chord_window(void) {
     static double w = -1;
     if (w < 0) w = (getenv("SP_CHORD_MS") ? atof(getenv("SP_CHORD_MS")) : 50) / 1000;
@@ -853,6 +898,9 @@ static double sp_chord_window(void) {
     NSMapTable<UITouch *, NSValue *> *_chord_at;      // where each of them landed
     NSMapTable<UITouch *, NSNumber *> *_finger_button;  // the button (UIKit's bit) a resolved chord's finger holds
     NSUInteger _chord_gen;                // bumped on resolve, so a stale window timer does nothing
+#if !TARGET_OS_VISION
+    NSTimeInterval _last_finger_move;
+#endif
     UIEventButtonMask _pointer_mask;      // the buttons the pointer touch last reported
     UIEventButtonMask _mask;              // the buttons reported down
     CGPoint _scroll_last;
@@ -1261,7 +1309,12 @@ static double sp_chord_window(void) {
         }
         [_touches addObject:t];
 #if !TARGET_OS_VISION
-        if (sp_finger(t)) sp_pointer_offset = CGPointZero;  // the cursor goes where the finger lands
+        if (sp_finger(t) && _touches.count == 1) {
+            sp_pointer_offset = CGPointZero;
+            _last_finger_move = t.timestamp;
+            // Chords choose their own lead finger when resolved below.
+            if (sp_mouse_frozen) sp_finger_press_at([self sp_location:t]);
+        }
 #endif
         if (!sp_click_touches && sp_assistive_mouse() && t.type == UITouchTypeDirect && t.majorRadiusTolerance == 0) {
             sp_click_touches = YES;
@@ -1273,6 +1326,8 @@ static double sp_chord_window(void) {
         // the button now so releasing the thumb before this finger or Pencil cannot change its up.
         // Pencil uses the modifier without joining finger chords or remapping hardware mouse buttons.
         if ((sp_finger(t) || t.type == UITouchTypePencil) && [_thumbButton heldInEvent:event]) {
+            if (sp_finger(t) && _touches.count == 1 && !sp_mouse_frozen)
+                sp_finger_press_at([self sp_location:t]);
             [_finger_button setObject:@(UIEventButtonMaskSecondary) forKey:t];
             continue;
         }
@@ -1323,9 +1378,12 @@ static double sp_chord_window(void) {
     if (logged++ < 20)
         sp_stub_log([NSString stringWithFormat:@"input: %lu-finger chord, button %lu, %s finger",
                      (unsigned long)n, (unsigned long)button, n == 1 ? "only" : right ? "right" : "left"].UTF8String);
+    sp_finger_press_at(at);
     [self sp_buttons:[self sp_mask:nil touches:nil] at:at];
     CGPoint now = [self sp_location:lead];
-    if (now.x != sp_pointer.x || now.y != sp_pointer.y) sp_mouse_moved_to(now, sp_motion_type(), NO);
+    if (now.x != sp_pointer.x || now.y != sp_pointer.y)
+        sp_finger_moved_to(now, lead.timestamp - _last_finger_move);
+    _last_finger_move = lead.timestamp;
 }
 #endif
 
@@ -1368,6 +1426,9 @@ static double sp_chord_window(void) {
     if ([self sp_by_first] && _touches.count && _touches.firstObject != first) {
         sp_pointer = [self sp_location:_touches.firstObject];
         sp_pointer_by_mouse = [self sp_raw:_touches.firstObject];
+#if !TARGET_OS_VISION
+        _last_finger_move = _touches.firstObject.timestamp;
+#endif
     }
 }
 
@@ -1383,7 +1444,24 @@ static double sp_chord_window(void) {
     UITouch *mover = [self sp_mover:touches];
     CGPoint p = [touches containsObject:mover] ? [self sp_location:mover] : sp_pointer;
     [self sp_buttons:[self sp_mask:event touches:touches] at:p];
+#if !TARGET_OS_VISION
+    if (sp_finger(mover) && [touches containsObject:mover]) {
+        NSTimeInterval elapsed = mover.timestamp - _last_finger_move;
+        _last_finger_move = mover.timestamp;
+        if (p.x != sp_pointer.x || p.y != sp_pointer.y) sp_finger_moved_to(p, elapsed);
+        return;
+    }
+#endif
     if (p.x != sp_pointer.x || p.y != sp_pointer.y) sp_mouse_moved_to(p, sp_motion_type(), [self sp_raw:mover]);
+}
+
+// A release goes through sp_mouse_button, which treats any final displacement
+// as raw mouse input. Don't replay a stale finger position as an unfiltered turn.
+- (CGPoint)sp_release_location:(UITouch *)mover {
+#if !TARGET_OS_VISION
+    if (sp_mouse_frozen && sp_finger(mover)) return sp_pointer;
+#endif
+    return [self sp_location:mover];
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
@@ -1394,7 +1472,7 @@ static double sp_chord_window(void) {
     // A finger lifting in the window resolves the chord first, so a quick tap is a click.
     if ([touches intersectsSet:[NSSet setWithArray:_chord]]) [self sp_chord_resolve];
 #endif
-    CGPoint p = _touches.count > touches.count ? sp_pointer : [self sp_location:[self sp_mover:touches]];
+    CGPoint p = _touches.count > touches.count ? sp_pointer : [self sp_release_location:[self sp_mover:touches]];
     [self sp_remove:touches];
     [self sp_buttons:[self sp_mask:event touches:touches] at:p];
 #if !TARGET_OS_VISION
@@ -1405,7 +1483,7 @@ static double sp_chord_window(void) {
 // When the last touch is cancelled, buttons it had down stay down while GCMouse says they're held (it
 // reports their ups): locking the pointer may cancel the touch mid-mouselook.
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    CGPoint p = [self sp_location:[self sp_mover:touches]];
+    CGPoint p = [self sp_release_location:[self sp_mover:touches]];
     [self sp_remove:touches];
 #if !TARGET_OS_VISION
     _press = nil;
