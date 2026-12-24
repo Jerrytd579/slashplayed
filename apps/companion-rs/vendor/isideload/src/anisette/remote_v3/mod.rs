@@ -30,6 +30,13 @@ pub const DEFAULT_ANISETTE_V3_URL: &str = "https://ani.iloader.app";
 pub const ANISETTE_STATE_KEY: &str = "anisette_state";
 // Slashplayed: provisioning runs one get_state may start when GrandSlam is unavailable (get_state).
 const PROVISION_RUNS: u32 = 3;
+// Slashplayed: what claim_server_model sends as the User-Agent, macOS 27.2's akd. Never the server's own:
+// most servers name "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0", which GrandSlam answers with a 503 (44 of 44
+// requests on 2026-12-24, against 0 of 74 with four others, alternating; issue #188).
+const CURRENT_USER_AGENT: &str = "akd/1.0 CFNetwork/3896.200.61 Darwin/27.2.0";
+// Slashplayed: how long the anisette server may take over one HTTP request, or provisioning's next word.
+#[cfg(any(feature = "tokio-mt", not(feature = "wasm")))]
+const SERVER_SILENCE: std::time::Duration = std::time::Duration::from_secs(30);
 
 pub struct RemoteV3AnisetteProvider {
     pub state: Option<AnisetteState>,
@@ -82,9 +89,13 @@ impl RemoteV3AnisetteProvider {
                 .with(WasmProxyMiddleware::new(websocket_proxy))
                 .build())
         } else {
-            let client = ClientBuilder::new().build()?;
+            let client = ClientBuilder::new();
+            // Slashplayed: reqwest has no limit of its own, so a server that took the connection and said
+            // nothing held the sign-in forever.
+            #[cfg(not(feature = "wasm"))]
+            let client = client.timeout(SERVER_SILENCE);
 
-            Ok(MwClientBuilder::new(client).build())
+            Ok(MwClientBuilder::new(client.build()?).build())
         }
     }
 
@@ -117,6 +128,19 @@ impl RemoteV3AnisetteProvider {
     ) -> RemoteV3AnisetteProvider {
         self.client_info_override = client_info_override;
         self
+    }
+
+    /// Slashplayed: claims the Mac the anisette server says it is, as every request from then on (and a token's
+    /// later ones: get_client_info gives what to keep) has to: a model that isn't the server's is refused with
+    /// -29004 more often (11 of 18 new identities, against 4 of 18; issue #188). Two things aren't the server's:
+    /// the OS name, since GrandSlam answers 503 to a `<macOS;…>` one, and the User-Agent (CURRENT_USER_AGENT).
+    pub async fn claim_server_model(mut self) -> Result<Self, Report> {
+        let info = self.get_client_info().await?;
+        self.client_info_override = Some(AnisetteClientInfo {
+            client_info: info.client_info.replacen("<macOS;", "<Mac OS X;", 1),
+            user_agent: CURRENT_USER_AGENT.into(),
+        });
+        Ok(self)
     }
 }
 
@@ -184,7 +208,8 @@ impl RemoteV3AnisetteProvider {
             .header(CONTENT_TYPE, "application/json")
             .body(body.to_string())
             .send()
-            .await?
+            .await
+            .context("Failed to request /v3/get_headers from anisette server")?
             .error_for_status()?
             .json::<AnisetteHeaders>()
             .await?;
@@ -324,8 +349,15 @@ impl RemoteV3AnisetteProvider {
         debug!("Connected to provisioning socket");
 
         loop {
-            let Some(msg) = ws.next().await else { continue };
-            let msg = msg?;
+            // Slashplayed: a server that hangs up or goes quiet fails here. Upstream asked an ended socket again
+            // forever, without ever yielding, so not even a timeout or an abort could stop it.
+            #[cfg(feature = "tokio-mt")]
+            let next = tokio::time::timeout(SERVER_SILENCE, ws.next())
+                .await
+                .context("The anisette server stopped answering during provisioning")?;
+            #[cfg(not(feature = "tokio-mt"))]
+            let next = ws.next().await;
+            let msg = next.ok_or_else(|| report!("The anisette server hung up during provisioning"))??;
 
             let text = match msg {
                 WsMessage::Close => bail!("Provisioning socket closed unexpectedly"),
