@@ -6,6 +6,12 @@ All notable changes to Slashplayed are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- With a paid Apple Developer Program team and Slashplayed's own VPN, the device's renewal no longer fails
+  when only the signing profiles are about to end. It refused the VPN's own profile. The certificate usually
+  ends first, and that still needs the companion.
+
 ## [1.14.0] - 2026-12-23
 
 **If you use a free Apple ID, sign in to Apple again on your device after updating**, so Slashplayed can
